@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSM Simulator – DFA &amp; NFA</title>
+<style>
+:root{--bg:#f6f7f4;--panel:#fff;--ink:#1d2a26;--mut:#64736d;--line:#d6ddd8;--acc:#1f6f5c;--on:#86efac;--onb:#15803d;--bad:#fca5a5;--badb:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#121816;--panel:#1b2420;--ink:#e6efe9;--mut:#93a39b;--line:#32403a;--acc:#5fd0b0;--on:#166534;--onb:#4ade80;--bad:#7f1d1d;--badb:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header{padding:18px 24px 6px}
+h1{margin:0;font-size:22px;font-weight:700}
+header p{margin:2px 0 0;color:var(--mut)}
+main{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px 24px 28px;max-width:1200px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+h2{margin:0 0 10px;font-size:15px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,textarea,select{width:100%;font:14px ui-monospace,Menlo,Consolas,monospace;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+textarea{resize:vertical;min-height:110px}
+button{font:inherit;font-weight:600;padding:7px 12px;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;cursor:pointer}
+@media(prefers-color-scheme:dark){button{color:#08130f}}
+button.alt{background:transparent;color:var(--acc)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#err{color:var(--badb);font-size:13px;margin-top:8px;min-height:18px;white-space:pre-line}
+svg{width:100%;height:auto;display:block;background:var(--bg);border-radius:6px;border:1px solid var(--line)}
+.node circle{fill:var(--panel);stroke:var(--ink);stroke-width:2}
+.node.on circle.o{fill:var(--on);stroke:var(--onb)}
+.node.bad circle.o{fill:var(--bad);stroke:var(--badb)}
+.node text{font:600 14px system-ui;text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
+.edge{fill:none;stroke:var(--ink);stroke-width:1.6}
+.el{font:600 13px ui-monospace,monospace;text-anchor:middle;fill:var(--acc);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+#tape{font:22px ui-monospace,monospace;margin:6px 0;min-height:34px;letter-spacing:2px}
+#tape span{padding:1px 3px;border-radius:3px}
+#tape .d{background:var(--on)}
+#tape .c{outline:2px solid var(--acc)}
+#badge{display:inline-block;font-weight:700;padding:3px 12px;border-radius:999px;border:2px solid var(--line);margin-top:4px}
+#badge.ok{background:var(--on);border-color:var(--onb)}
+#badge.no{background:var(--bad);border-color:var(--badb)}
+#log{margin:10px 0 0;padding:0;list-style:none;font:13px ui-monospace,monospace;max-height:170px;overflow:auto}
+#log li{padding:2px 6px;border-radius:4px}
+#log li.cur{background:var(--on);font-weight:700}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+<h1>FSM Simulator</h1>
+<p>Simulator langkah demi langkah untuk DFA dan NFA (mendukung transisi ε).</p>
+</header>
+<main>
+<section aria-label="Definisi mesin">
+<h2>Definisi Mesin</h2>
+<label for="ex">Contoh</label>
+<select id="ex"></select>
+<label for="st">Himpunan state (Q)</label><input id="st">
+<label for="al">Himpunan input (Σ)</label><input id="al">
+<label for="s0">State awal</label><input id="s0">
+<label for="fn">State akhir (F)</label><input id="fn">
+<label for="tr">Transisi (satu per baris: asal,simbol,tujuan)</label>
+<textarea id="tr" spellcheck="false"></textarea>
+<div class="hint">Pisahkan dengan koma/spasi. Gunakan <b>e</b> atau <b>ε</b> untuk transisi epsilon. NFA: tulis beberapa baris dengan asal &amp; simbol yang sama.</div>
+<div class="row"><button id="draw">Gambar mesin</button></div>
+<div id="err" role="alert"></div>
+</section>
+<div style="display:grid;gap:16px;align-content:start">
+<section aria-label="Diagram"><h2>Diagram</h2><svg id="svg" viewBox="0 0 700 440" role="img" aria-label="Diagram state mesin"></svg></section>
+<section aria-label="Simulator">
+<h2>Simulator Pengujian String</h2>
+<label for="inp">String uji (kosongkan untuk string kosong)</label>
+<input id="inp" value="aabb" autocomplete="off">
+<div class="row">
+<button id="bStart">Start / Reset</button>
+<button id="bBack" class="alt">⏮ Step Backward</button>
+<button id="bFwd" class="alt">Step Forward ⏭</button>
+<button id="bAll" class="alt">Run All</button>
+</div>
+<div id="tape" aria-live="polite"></div>
+<div>Status: <span id="badge">Belum dimulai</span></div>
+<ul id="log"></ul>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id), R=24, W=700, H=440;
+const EXAMPLES={
+"DFA: string berakhir dengan 'ab'":{st:"q0,q1,q2",al:"a,b",s0:"q0",fn:"q2",tr:"q0,a,q1\nq0,b,q0\nq1,a,q1\nq1,b,q2\nq2,a,q1\nq2,b,q0"},
+"DFA: jumlah 'a' genap":{st:"p0,p1",al:"a,b",s0:"p0",fn:"p0",tr:"p0,a,p1\np0,b,p0\np1,a,p0\np1,b,p1"},
+"NFA: mengandung 'abb'":{st:"q0,q1,q2,q3",al:"a,b",s0:"q0",fn:"q3",tr:"q0,a,q0\nq0,b,q0\nq0,a,q1\nq1,b,q2\nq2,b,q3\nq3,a,q3\nq3,b,q3"},
+"ε-NFA: a* diikuti b*":{st:"A,B,C",al:"a,b",s0:"A",fn:"C",tr:"A,a,A\nA,e,B\nB,b,B\nB,e,C"}
+};
+let M=null, sim=null;
+const tok=s=>s.split(/[\s,{}]+/).filter(Boolean);
+const isEps=s=>["e","ε","eps","epsilon","λ"].includes(s);
+const lab=s=>s===""?"ε":s;
+
+function parse(){
+  const err=[], Q=tok($("st").value), A=tok($("al").value), s0=tok($("s0").value), F=tok($("fn").value);
+  if(!Q.length) err.push("Himpunan state tidak boleh kosong.");
+  if(s0.length!==1) err.push("State awal harus tepat satu state.");
+  else if(!Q.includes(s0[0])) err.push(`State awal "${s0[0]}" tidak ada di himpunan state.`);
+  F.forEach(f=>{if(!Q.includes(f)) err.push(`State akhir "${f}" tidak ada di himpunan state.`)});
+  const T=new Map(), edges=new Map();
+  $("tr").value.split("\n").forEach((line,i)=>{
+    const t=line.split(/[\s,>\-]+/).filter(Boolean); if(!t.length) return;
+    if(t.length!==3){err.push(`Baris ${i+1}: format harus asal,simbol,tujuan.`);return}
+    const [a,raw,b]=t, sym=isEps(raw)?"":raw;
+    if(!Q.includes(a)||!Q.includes(b)){err.push(`Baris ${i+1}: state tidak dikenal.`);return}
+    if(sym!==""&&!A.includes(sym)){err.push(`Baris ${i+1}: simbol "${sym}" tidak ada di Σ.`);return}
+    const k=a+"\0"+sym; if(!T.has(k)) T.set(k,new Set()); T.get(k).add(b);
+    const ek=a+"\0"+b; if(!edges.has(ek)) edges.set(ek,[]);
+    if(!edges.get(ek).includes(lab(sym))) edges.get(ek).push(lab(sym));
+  });
+  if(err.length){$("err").textContent=err.join("\n");return null}
+  $("err").textContent="";
+  return {Q,A,s0:s0[0],F:new Set(F),T,edges};
+}
+function closure(set){
+  const out=new Set(set), st=[...set];
+  while(st.length){const q=st.pop();for(const n of M.T.get(q+"\0")||[]) if(!out.has(n)){out.add(n);st.push(n)}}
+  return out;
+}
+function move(set,sym){
+  const r=new Set(); set.forEach(q=>(M.T.get(q+"\0"+sym)||[]).forEach(n=>r.add(n))); return closure(r);
+}
+
+/* ---------- Gambar diagram ---------- */
+const rot=(v,a)=>[v[0]*Math.cos(a)-v[1]*Math.sin(a),v[0]*Math.sin(a)+v[1]*Math.cos(a)];
+let pos={};
+function layout(){
+  const n=M.Q.length, r=Math.min(W,H)/2-75;
+  pos={}; M.Q.forEach((q,i)=>{
+    pos[q]=n===1?[W/2,H/2]:[W/2+r*1.35*Math.cos(-Math.PI/2+2*Math.PI*i/n),H/2+r*Math.sin(-Math.PI/2+2*Math.PI*i/n)];
+  });
+}
+function draw(active,cls){
+  const act=active||new Set(); let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><g style="color:var(--ink)">`;
+  for(const [k,labels] of M.edges){
+    const [a,b]=k.split("\0"), p=pos[a], q=pos[b], text=labels.join(",");
+    if(a===b){
+      let o=M.Q.length===1?[0,-1]:[p[0]-W/2,p[1]-H/2]; const l=Math.hypot(...o)||1; o=[o[0]/l,o[1]/l];
+      const u1=rot(o,-.55),u2=rot(o,.55),P=(u,m)=>[p[0]+u[0]*m,p[1]+u[1]*m];
+      const a1=P(u1,R),a2=P(u2,R+3),c1=P(u1,R*3.4),c2=P(u2,R*3.4),lp=P(o,R*2.75);
+      s+=`<path class="edge" marker-end="url(#ar)" d="M${a1} C${c1} ${c2} ${a2}"/><text class="el" x="${lp[0]}" y="${lp[1]}">${text}</text>`;
+    }else{
+      const rev=M.edges.has(b+"\0"+a), dx=q[0]-p[0],dy=q[1]-p[1],d=Math.hypot(dx,dy),nx=-dy/d,ny=dx/d,c=rev?36:0;
+      const cp=[(p[0]+q[0])/2+nx*c*2,(p[1]+q[1])/2+ny*c*2];
+      const dir=(from,to,m)=>{const v=[to[0]-from[0],to[1]-from[1]],L=Math.hypot(...v);return[from[0]+v[0]/L*m,from[1]+v[1]/L*m]};
+      const s1=dir(p,cp,R), e1=dir(q,cp,R+3);
+      const mid=[.25*p[0]+.5*cp[0]+.25*q[0],.25*p[1]+.5*cp[1]+.25*q[1]], off=rev?10:-10;
+      s+=`<path class="edge" marker-end="url(#ar)" d="M${s1} Q${cp} ${e1}"/><text class="el" x="${mid[0]+nx*off}" y="${mid[1]+ny*off}">${text}</text>`;
+    }
+  }
+  const sp=pos[M.s0]; s+=`<line class="edge" marker-end="url(#ar)" x1="${sp[0]-R-42}" y1="${sp[1]}" x2="${sp[0]-R-1}" y2="${sp[1]}"/>`;
+  for(const q of M.Q){
+    const [x,y]=pos[q];
+    s+=`<g class="node ${act.has(q)?cls||"on":""}"><circle class="o" cx="${x}" cy="${y}" r="${R}"/>${M.F.has(q)?`<circle cx="${x}" cy="${y}" r="${R-5}"/>`:""}<text x="${x}" y="${y}">${q}</text></g>`;
+  }
+  $("svg").innerHTML=s+"</g>";
+}
+
+/* ---------- Simulasi ---------- */
+const setStr=s=>s.size?"{"+[...s].join(", ")+"}":"∅";
+function build(){
+  if(!M) return false;
+  const str=$("inp").value.trim(), sets=[closure(new Set([M.s0]))];
+  for(const ch of str) sets.push(move(sets[sets.length-1],ch));
+  sim={str,sets,i:0}; return true;
+}
+function update(){
+  if(!sim){draw(null);return}
+  const {str,sets,i}=sim, end=i===str.length, cur=sets[i];
+  const acc=[...cur].some(q=>M.F.has(q));
+  draw(cur,end?(acc?"on":"bad"):"on");
+  $("tape").innerHTML=str===""?"<span class='c'>(string kosong)</span>":[...str].map((c,k)=>`<span class="${k<i?"d":k===i?"c":""}">${c}</span>`).join("");
+  const b=$("badge");
+  if(end){b.textContent=acc?"ACCEPTED":"REJECTED";b.className=acc?"ok":"no"}
+  else{b.textContent=cur.size?"Sedang berjalan":"Berjalan (tidak ada state aktif)";b.className=""}
+  $("log").innerHTML=sets.map((s,k)=>`<li class="${k===i?"cur":""}">${k===0?"Awal (ε-closure)":`Baca '${str[k-1]}'`} → ${setStr(s)}</li>`).join("");
+  $("bBack").disabled=i===0; $("bFwd").disabled=$("bAll").disabled=end;
+}
+function start(){ if(build()) update(); }
+function ensure(){ if(!sim||sim.str!==$("inp").value.trim()) return build(); return true; }
+
+$("draw").onclick=()=>{const m=parse(); if(!m) return; M=m; sim=null; layout(); draw(null);
+  $("tape").textContent="";$("log").innerHTML="";$("badge").textContent="Belum dimulai";$("badge").className="";$("bBack").disabled=false;$("bFwd").disabled=$("bAll").disabled=false};
+$("bStart").onclick=start;
+$("bFwd").onclick=()=>{if(!M||!ensure())return;if(sim.i<sim.str.length)sim.i++;update()};
+$("bBack").onclick=()=>{if(!M||!ensure())return;if(sim.i>0)sim.i--;update()};
+$("bAll").onclick=()=>{if(!M||!ensure())return;sim.i=sim.str.length;update()};
+$("inp").addEventListener("keydown",e=>{if(e.key==="Enter")start()});
+
+function load(name){const e=EXAMPLES[name];$("st").value=e.st;$("al").value=e.al;$("s0").value=e.s0;$("fn").value=e.fn;$("tr").value=e.tr;$("draw").click()}
+Object.keys(EXAMPLES).forEach(k=>$("ex").add(new Option(k,k)));
+$("ex").onchange=e=>load(e.target.value);
+load(Object.keys(EXAMPLES)[0]);
+</script>
+</body>
+</html>
